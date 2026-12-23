@@ -6,6 +6,7 @@ A lightweight Flask-based web management panel for WireGuard VPN on Ubuntu serve
 
 - WireGuard tunnel bootstrap (`wg0`) with IP forwarding and NAT masquerade rules
 - Web management panel (`wg-panel.py`) running under `systemd` (`wg-panel.service`)
+- QR code generation support (`python3-qrcode`, `python3-pil`, `qrencode`)
 - Light/dark theme toggle with `localStorage` persistence
 - Sortable peer table with tabular numeric alignment
 - Server-side peer notes persistence (`/etc/wireguard/peer-notes.json`, `0600`) with CSRF-protected AJAX updates
@@ -19,6 +20,37 @@ chmod +x /tmp/install-wg-panel.sh
 sudo bash /tmp/install-wg-panel.sh
 ```
 
+## Optional Environment Variables
+
+You can override defaults when running `install.sh`:
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `WG_IFACE` | `wg0` | WireGuard interface name |
+| `WG_SUBNET_PREFIX` | `10.10.0` | First three octets of the VPN `/24` subnet |
+| `WG_PORT` | `51820` | WireGuard UDP listen port |
+| `PANEL_HOST` | `0.0.0.0` | Bind address for the web panel |
+| `PANEL_PORT` | `8080` | TCP port for the web panel |
+
+Example:
+
+```bash
+sudo PANEL_HOST=192.168.50.54 PANEL_PORT=8080 bash /tmp/install-wg-panel.sh
+```
+
+## Verification
+
+```bash
+systemctl status wg-quick@wg0.service wg-panel.service --no-pager
+curl -sI [http://127.0.0.1:8080/](http://127.0.0.1:8080/) | head -n 5
+```
+
+If `wg-panel.service` fails to start, inspect its logs:
+
+```bash
+journalctl -u wg-panel.service -n 30 --no-pager
+```
+
 ## Repository Layout
 
 - `wg-panel.py`: Flask management application
@@ -27,9 +59,9 @@ sudo bash /tmp/install-wg-panel.sh
 - `README.md`: Documentation
 - `LICENSE`: MIT license
 
-> `wg-update-status.sh` is optional; if present in the repository or added later, `install.sh` downloads it to `/usr/local/bin/wg-update-status.sh`.
+> `wg-update-status.sh` is optional; if added to the repository, `install.sh` downloads it to `/usr/local/bin/wg-update-status.sh`.
 
 ## Security Notes
 
 - Do not commit `server_private.key`, `wg0.conf`, `.panel_creds`, `.panel_session_key`, or `peer-notes.json`.
-- Restrict access to the panel port (`8080` by default) using firewall rules, VPN access, or a reverse proxy.
+- Restrict access to the panel port (`8080` by default) using firewall rules (e.g., `ufw`), VPN access, or a reverse proxy.
