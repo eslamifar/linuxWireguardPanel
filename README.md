@@ -23,9 +23,11 @@ sudo bash /tmp/install-wg-panel.sh
 
 - `wg-panel.py`: Flask management application
 - `wg-panel.service`: `systemd` unit file for the web panel
-- `wg-update-status.sh`: Optional helper script for system update status reporting
 - `install.sh`: Automated Ubuntu update, WireGuard/dependency installation, panel download, and `systemd` service setup
 - `README.md`: Documentation
+- `LICENSE`: MIT license
+
+> `wg-update-status.sh` is optional; if present in the repository or added later, `install.sh` downloads it to `/usr/local/bin/wg-update-status.sh`.
 
 ## Security Notes
 
