@@ -15,8 +15,40 @@ STATUS_SCRIPT_PATH="/usr/local/bin/wg-update-status.sh"
 WG_IFACE="${WG_IFACE:-wg0}"
 WG_SUBNET_PREFIX="${WG_SUBNET_PREFIX:-10.10.0}"
 WG_PORT="${WG_PORT:-51820}"
-PANEL_HOST="${PANEL_HOST:-0.0.0.0}"
+PANEL_HOST="${PANEL_HOST:-}"
 PANEL_PORT="${PANEL_PORT:-8080}"
+CLIENTS_DIR="${CLIENTS_DIR:-/home/pardeew/wireguard-clients}"
+
+detect_panel_host() {
+  local ip=""
+
+  # 1. Preferred source IP for the default route (queries kernel table only; sends no packets)
+  ip="$(ip -4 route get 1.1.1.1 2>/dev/null | awk -v wg="${WG_IFACE}" -v pfx="${WG_SUBNET_PREFIX}." '
+    {
+      dev=""; src=""
+      for (i=1; i<NF; i++) {
+        if ($i == "dev") dev=$(i+1)
+        if ($i == "src") src=$(i+1)
+      }
+      if (src != "" && dev != wg && src !~ /^127\./ && index(src, pfx) != 1) { print src; exit }
+    }' || true)"
+
+  # 2. Fallback: first global IPv4 address on the default-route interface
+  if [[ -z "${ip}" && -n "${DEFAULT_IFACE}" && "${DEFAULT_IFACE}" != "${WG_IFACE}" ]]; then
+    ip="$(ip -4 -o addr show dev "${DEFAULT_IFACE}" scope global 2>/dev/null \
+      | awk '{print $4}' | cut -d/ -f1 | head -n 1 || true)"
+  fi
+
+  # 3. Fallback: first non-loopback, non-VPN IPv4 address from hostname -I
+  if [[ -z "${ip}" ]]; then
+    ip="$(hostname -I 2>/dev/null | tr ' ' '\n' \
+      | awk -v pfx="${WG_SUBNET_PREFIX}." '
+        /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ && $0 !~ /^127\./ && index($0, pfx) != 1 { print; exit }' || true)"
+  fi
+
+  # 4. Final fallback if no interface IP could be detected
+  printf '%s\n' "${ip:-0.0.0.0}"
+}
 
 if [[ "${EUID}" -ne 0 ]]; then
   echo "Please run as root or with sudo." >&2
@@ -46,14 +78,20 @@ apt-get install -y --no-install-recommends \
 python3 -c "import flask, qrcode, PIL"
 
 echo "[3/5] Configuring IP forwarding and initial ${WG_IFACE} setup..."
-mkdir -p "${WG_DIR}"
+mkdir -p "${WG_DIR}" "${CLIENTS_DIR}"
 cat >/etc/sysctl.d/99-wireguard-panel.conf <<'EOF'
 net.ipv4.ip_forward = 1
 net.ipv6.conf.all.forwarding = 1
 EOF
 sysctl --system >/dev/null
 
-DEFAULT_IFACE="$(ip route show default 2>/dev/null | awk '/default/ {print $5; exit}' || true)"
+DEFAULT_IFACE="$(ip -4 route show default 2>/dev/null | awk '{for (i=1;i<NF;i++) if ($i=="dev") {print $(i+1); exit}}' || true)"
+
+if [[ -z "${PANEL_HOST}" || "${PANEL_HOST}" == "auto" ]]; then
+  PANEL_HOST="$(detect_panel_host)"
+fi
+echo "Panel bind host selected: ${PANEL_HOST}"
+
 if [[ ! -f "${WG_DIR}/server_private.key" || ! -f "${WG_DIR}/server_public.key" ]]; then
   umask 077
   wg genkey | tee "${WG_DIR}/server_private.key" | wg pubkey > "${WG_DIR}/server_public.key"
@@ -64,8 +102,8 @@ if [[ ! -f "${WG_DIR}/${WG_IFACE}.conf" ]]; then
   POST_UP="iptables -A FORWARD -i %i -j ACCEPT; iptables -A FORWARD -o %i -j ACCEPT"
   POST_DOWN="iptables -D FORWARD -i %i -j ACCEPT; iptables -D FORWARD -o %i -j ACCEPT"
   if [[ -n "${DEFAULT_IFACE}" ]]; then
- POST_UP="${POST_UP}; iptables -t nat -A POSTROUTING -s ${WG_SUBNET_PREFIX}.0/24 -o ${DEFAULT_IFACE} -j MASQUERADE"
- POST_DOWN="${POST_DOWN}; iptables -t nat -D POSTROUTING -s ${WG_SUBNET_PREFIX}.0/24 -o ${DEFAULT_IFACE} -j MASQUERADE"
+    POST_UP="${POST_UP}; iptables -t nat -A POSTROUTING -s ${WG_SUBNET_PREFIX}.0/24 -o ${DEFAULT_IFACE} -j MASQUERADE"
+    POST_DOWN="${POST_DOWN}; iptables -t nat -D POSTROUTING -s ${WG_SUBNET_PREFIX}.0/24 -o ${DEFAULT_IFACE} -j MASQUERADE"
   fi
 
   umask 077
@@ -102,7 +140,7 @@ echo "[5/5] Installing and enabling systemd service..."
 if curl -fsSL "${SERVICE_URL}" -o "${SERVICE_PATH}.tmp" 2>/dev/null; then
   mv -f "${SERVICE_PATH}.tmp" "${SERVICE_PATH}"
   if [[ "${WG_IFACE}" != "wg0" ]]; then
- sed -i "s/wg-quick@wg0\.service/wg-quick@${WG_IFACE}.service/g" "${SERVICE_PATH}"
+    sed -i "s/wg-quick@wg0\.service/wg-quick@${WG_IFACE}.service/g" "${SERVICE_PATH}"
   fi
 else
   rm -f "${SERVICE_PATH}.tmp"
@@ -136,6 +174,20 @@ Environment=WG_PANEL_HOST=${PANEL_HOST}
 Environment=WG_PANEL_PORT=${PANEL_PORT}
 EOF
 
+if [[ ! -s "${WG_DIR}/.panel_creds" ]]; then
+  PANEL_USER="${PANEL_USER:-admin}"
+  PANEL_PASS="${PANEL_PASS:-$(python3 -c 'import secrets; print(secrets.token_urlsafe(16))')}"
+  (
+    umask 077
+    printf '%s\n%s\n' "${PANEL_USER}" "${PANEL_PASS}" > "${WG_DIR}/.panel_creds"
+  )
+  chown root:root "${WG_DIR}/.panel_creds"
+  chmod 600 "${WG_DIR}/.panel_creds"
+  echo "Created initial panel credentials in ${WG_DIR}/.panel_creds"
+  echo "Username: ${PANEL_USER}"
+  echo "Password: ${PANEL_PASS}"
+fi
+
 systemctl daemon-reload
 systemctl enable --now "wg-quick@${WG_IFACE}.service"
 systemctl enable wg-panel.service
@@ -155,6 +207,6 @@ HTTP_CODE="$(curl -sS -o /dev/null -w '%{http_code}' -m 5 "http://${CHECK_HOST}:
 echo "Installation completed."
 echo "wg-quick@${WG_IFACE}: $(systemctl is-active "wg-quick@${WG_IFACE}.service" || true)"
 echo "wg-panel: $(systemctl is-active wg-panel.service || true)"
+echo "Panel bind host: ${PANEL_HOST}"
 echo "Panel HTTP check (${CHECK_HOST}:${PANEL_PORT}): ${HTTP_CODE:-no-response}"
-SERVER_IP="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
-echo "Panel URL: http://${SERVER_IP:-<SERVER-IP>}:${PANEL_PORT}/"
+echo "Panel URL: http://${CHECK_HOST}:${PANEL_PORT}/"
