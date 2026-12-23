@@ -17,7 +17,7 @@ A lightweight Flask-based web management panel for WireGuard VPN on Ubuntu serve
 ## Quick Install (Ubuntu)
 
 ```bash
-curl -fsSL [https://raw.githubusercontent.com/eslamifar/linuxWireguardPanel/main/install.sh](https://raw.githubusercontent.com/eslamifar/linuxWireguardPanel/main/install.sh) -o /tmp/install-wg-panel.sh
+curl -fsSL https://raw.githubusercontent.com/eslamifar/linuxWireguardPanel/main/install.sh -o /tmp/install-wg-panel.sh
 chmod +x /tmp/install-wg-panel.sh
 sudo bash /tmp/install-wg-panel.sh
 ```
@@ -27,7 +27,7 @@ sudo bash /tmp/install-wg-panel.sh
 To update OS packages and pull the latest `wg-panel.py`, `wg-panel.service`, and `wg-update-status.sh` from GitHub, re-run the same installer command:
 
 ```bash
-curl -fsSL [https://raw.githubusercontent.com/eslamifar/linuxWireguardPanel/main/install.sh](https://raw.githubusercontent.com/eslamifar/linuxWireguardPanel/main/install.sh) -o /tmp/install-wg-panel.sh
+curl -fsSL https://raw.githubusercontent.com/eslamifar/linuxWireguardPanel/main/install.sh -o /tmp/install-wg-panel.sh
 chmod +x /tmp/install-wg-panel.sh
 sudo bash /tmp/install-wg-panel.sh
 rm -f /tmp/install-wg-panel.sh
