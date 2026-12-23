@@ -11,6 +11,8 @@ PANEL_PATH="${WG_DIR}/wg-panel.py"
 SERVICE_PATH="/etc/systemd/system/wg-panel.service"
 OVERRIDE_DIR="/etc/systemd/system/wg-panel.service.d"
 STATUS_SCRIPT_PATH="/usr/local/bin/wg-update-status.sh"
+STATUS_SERVICE_PATH="/etc/systemd/system/wg-update-status.service"
+STATUS_TIMER_PATH="/etc/systemd/system/wg-update-status.timer"
 
 WG_IFACE="${WG_IFACE:-wg0}"
 WG_SUBNET_PREFIX="${WG_SUBNET_PREFIX:-10.10.0}"
@@ -136,7 +138,7 @@ else
   rm -f "${STATUS_SCRIPT_PATH}.tmp"
 fi
 
-echo "[5/5] Installing and enabling systemd service..."
+echo "[5/5] Installing and enabling systemd services and timer..."
 if curl -fsSL "${SERVICE_URL}" -o "${SERVICE_PATH}.tmp" 2>/dev/null; then
   mv -f "${SERVICE_PATH}.tmp" "${SERVICE_PATH}"
   if [[ "${WG_IFACE}" != "wg0" ]]; then
@@ -174,6 +176,34 @@ Environment=WG_PANEL_HOST=${PANEL_HOST}
 Environment=WG_PANEL_PORT=${PANEL_PORT}
 EOF
 
+if [[ -x "${STATUS_SCRIPT_PATH}" ]]; then
+  cat >"${STATUS_SERVICE_PATH}" <<EOF
+[Unit]
+Description=Collect APT update and reboot status for WireGuard Panel
+
+[Service]
+Type=oneshot
+ExecStart=${STATUS_SCRIPT_PATH}
+EOF
+
+  cat >"${STATUS_TIMER_PATH}" <<'EOF'
+[Unit]
+Description=Run WireGuard Panel update health check every 6 hours
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=6h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
+  chmod 644 "${STATUS_SERVICE_PATH}" "${STATUS_TIMER_PATH}"
+else
+  echo "WARNING: ${STATUS_SCRIPT_PATH} not found; skipping wg-update-status timer setup." >&2
+fi
+
 if [[ ! -s "${WG_DIR}/.panel_creds" ]]; then
   PANEL_USER="${PANEL_USER:-admin}"
   PANEL_PASS="${PANEL_PASS:-$(python3 -c 'import secrets; print(secrets.token_urlsafe(16))')}"
@@ -193,6 +223,11 @@ systemctl enable --now "wg-quick@${WG_IFACE}.service"
 systemctl enable wg-panel.service
 systemctl restart wg-panel.service
 
+if [[ -x "${STATUS_SCRIPT_PATH}" && -f "${STATUS_TIMER_PATH}" ]]; then
+  systemctl enable --now wg-update-status.timer
+  systemctl start wg-update-status.service || true
+fi
+
 sleep 3
 if ! systemctl is-active --quiet wg-panel.service; then
   echo "ERROR: wg-panel.service failed to stay running. Recent logs:" >&2
@@ -207,6 +242,7 @@ HTTP_CODE="$(curl -sS -o /dev/null -w '%{http_code}' -m 5 "http://${CHECK_HOST}:
 echo "Installation completed."
 echo "wg-quick@${WG_IFACE}: $(systemctl is-active "wg-quick@${WG_IFACE}.service" || true)"
 echo "wg-panel: $(systemctl is-active wg-panel.service || true)"
+echo "wg-update-status.timer: $(systemctl is-active wg-update-status.timer || true)"
 echo "Panel bind host: ${PANEL_HOST}"
 echo "Panel HTTP check (${CHECK_HOST}:${PANEL_PORT}): ${HTTP_CODE:-no-response}"
 echo "Panel URL: http://${CHECK_HOST}:${PANEL_PORT}/"
