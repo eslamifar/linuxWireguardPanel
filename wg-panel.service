@@ -1,8 +1,14 @@
 [Unit]
-Description=WireGuard Panel
-After=network.target wg-quick@wg0.service
+Description=WireGuard Web Management Panel
+After=network-online.target wg-quick@wg0.service
+Wants=network-online.target
 
 [Service]
+Type=simple
+WorkingDirectory=/etc/wireguard
+Environment=PYTHONUNBUFFERED=1
+Environment=WG_PANEL_HOST=0.0.0.0
+Environment=WG_PANEL_PORT=8080
 ExecStart=/usr/bin/python3 /etc/wireguard/wg-panel.py
 Restart=always
 RestartSec=5
