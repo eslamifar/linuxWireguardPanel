@@ -1,6 +1,6 @@
 # linuxWireguardPanel
 
-A lightweight Flask-based web management panel for WireGuard VPN on Ubuntu servers, paired with an automated bootstrap script (`install.sh`).
+A lightweight Flask-based web management panel for WireGuard VPN on Ubuntu servers, paired with an automated bootstrap script (`install.sh`) and a `systemd` service definition (`wg-panel.service`).
 
 ## Features
 
@@ -17,3 +17,17 @@ A lightweight Flask-based web management panel for WireGuard VPN on Ubuntu serve
 curl -fsSL [https://raw.githubusercontent.com/eslamifar/linuxWireguardPanel/main/install.sh](https://raw.githubusercontent.com/eslamifar/linuxWireguardPanel/main/install.sh) -o /tmp/install-wg-panel.sh
 chmod +x /tmp/install-wg-panel.sh
 sudo bash /tmp/install-wg-panel.sh
+```
+
+## Repository Layout
+
+- `wg-panel.py`: Flask management application
+- `wg-panel.service`: `systemd` unit file for the web panel
+- `wg-update-status.sh`: Optional helper script for system update status reporting
+- `install.sh`: Automated Ubuntu update, WireGuard/dependency installation, panel download, and `systemd` service setup
+- `README.md`: Documentation
+
+## Security Notes
+
+- Do not commit `server_private.key`, `wg0.conf`, `.panel_creds`, `.panel_session_key`, or `peer-notes.json`.
+- Restrict access to the panel port (`8080` by default) using firewall rules, VPN access, or a reverse proxy.
