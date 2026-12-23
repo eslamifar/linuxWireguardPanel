@@ -22,6 +22,29 @@ chmod +x /tmp/install-wg-panel.sh
 sudo bash /tmp/install-wg-panel.sh
 ```
 
+## Update (Existing Servers)
+
+To update OS packages and pull the latest `wg-panel.py`, `wg-panel.service`, and `wg-update-status.sh` from GitHub, re-run the same installer command:
+
+```bash
+curl -fsSL [https://raw.githubusercontent.com/eslamifar/linuxWireguardPanel/main/install.sh](https://raw.githubusercontent.com/eslamifar/linuxWireguardPanel/main/install.sh) -o /tmp/install-wg-panel.sh
+chmod +x /tmp/install-wg-panel.sh
+sudo bash /tmp/install-wg-panel.sh
+rm -f /tmp/install-wg-panel.sh
+```
+
+Notes for existing installations:
+
+- Existing `wg0.conf`, server keys, `/etc/wireguard/.panel_creds`, and panel data files (`peer-notes.json`, `.expiry.json`, `.ranges.json`, `.peer-stats.json`, `.panel_session_key`) are preserved.
+- A backup of the previous panel script is saved to `/root/wg-panel.py.bak.<timestamp>`. After verifying the panel works, remove old backups with `sudo rm -f /root/wg-panel.py.bak.*`.
+- If you previously configured a custom `PANEL_HOST` (for example `0.0.0.0` or a secondary IP) or `PANEL_PORT`, pass them again when updating so `/etc/systemd/system/wg-panel.service.d/env.conf` keeps your setting:
+
+```bash
+sudo PANEL_HOST=0.0.0.0 PANEL_PORT=8080 bash /tmp/install-wg-panel.sh
+```
+
+- `install.sh` updates packages within your current Ubuntu release only. For a major Ubuntu release upgrade (e.g., `24.04` to `26.04`), use `sudo do-release-upgrade` inside `screen` after taking a backup/snapshot.
+
 ## Optional Environment Variables
 
 You can override defaults when running `install.sh`:
