@@ -1631,6 +1631,6 @@ if __name__ == '__main__':
         signal.signal(signal.SIGTERM, stats_shutdown)
         signal.signal(signal.SIGINT, stats_shutdown)
         threading.Thread(target=stats_worker, daemon=True, name='wg-stats').start()
-        app.run(host='192.168.100.6', port=8080, debug=False)
+        app.run(host=os.environ.get('WG_PANEL_HOST', '0.0.0.0'), port=int(os.environ.get('WG_PANEL_PORT', '8080')), debug=False)
 
 
