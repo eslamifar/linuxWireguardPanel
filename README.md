@@ -15,7 +15,7 @@ A lightweight Flask-based web management panel for WireGuard VPN on Ubuntu serve
 ## Quick Install (Ubuntu)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/eslamifar/linuxWireguardPanel/main/install.sh -o /tmp/install-wg-panel.sh
+curl -fsSL [https://raw.githubusercontent.com/eslamifar/linuxWireguardPanel/main/install.sh](https://raw.githubusercontent.com/eslamifar/linuxWireguardPanel/main/install.sh) -o /tmp/install-wg-panel.sh
 chmod +x /tmp/install-wg-panel.sh
 sudo bash /tmp/install-wg-panel.sh
 ```
@@ -31,6 +31,8 @@ You can override defaults when running `install.sh`:
 | `WG_PORT` | `51820` | WireGuard UDP listen port |
 | `PANEL_HOST` | `0.0.0.0` | Bind address for the web panel |
 | `PANEL_PORT` | `8080` | TCP port for the web panel |
+| `PANEL_USER` | `admin` | Initial web panel username (requires credential bootstrap in `install.sh`) |
+| `PANEL_PASS` | random | Initial web panel password (requires credential bootstrap in `install.sh`) |
 
 Example:
 
@@ -38,12 +40,27 @@ Example:
 sudo PANEL_HOST=192.168.50.54 PANEL_PORT=8080 bash /tmp/install-wg-panel.sh
 ```
 
+## Initial Credentials
+
+The web panel reads its login credentials from `/etc/wireguard/.panel_creds` (`0600`, two lines: username on line 1, password on line 2).
+
+If `/etc/wireguard/.panel_creds` does not exist yet on a fresh server, create it and restart the service:
+
+```bash
+sudo bash -c 'umask 077; python3 -c "import secrets; print(\"admin\"); print(secrets.token_urlsafe(16))" > /etc/wireguard/.panel_creds'
+sudo chmod 600 /etc/wireguard/.panel_creds
+sudo cat /etc/wireguard/.panel_creds
+sudo systemctl restart wg-panel.service
+```
+
 ## Verification
 
 ```bash
 systemctl status wg-quick@wg0.service wg-panel.service --no-pager
-curl -sI http://127.0.0.1:8080/ | head -n 5
+curl -sI [http://127.0.0.1:8080/](http://127.0.0.1:8080/) | head -n 5
 ```
+
+If you set `PANEL_HOST` to a specific interface IP (for example `192.168.50.54`), use that IP instead of `127.0.0.1` in the `curl` check.
 
 If `wg-panel.service` fails to start, inspect its logs:
 
@@ -55,11 +72,10 @@ journalctl -u wg-panel.service -n 30 --no-pager
 
 - `wg-panel.py`: Flask management application
 - `wg-panel.service`: `systemd` unit file for the web panel
+- `wg-update-status.sh`: Helper script downloaded to `/usr/local/bin/wg-update-status.sh` for system update status reporting
 - `install.sh`: Automated Ubuntu update, WireGuard/dependency installation, panel download, and `systemd` service setup
 - `README.md`: Documentation
 - `LICENSE`: MIT license
-
-> `wg-update-status.sh` is optional; if added to the repository, `install.sh` downloads it to `/usr/local/bin/wg-update-status.sh`.
 
 ## Security Notes
 
